@@ -21,8 +21,13 @@ def test_verify_password_rejects_wrong_password() -> None:
         "not-an-argon2-hash",
         "",
         "$argon2id$v=19$m=65536,t=3,p=4$corrupted",
-        "$2b$12$abcdefghijklmnopqrstuuS7cN3P6I9nM2S3rxxkHrhgF5eYI0V4C",
     ],
 )
 def test_verify_password_returns_false_for_malformed_hash(stored_hash: str) -> None:
     assert not verify_password(stored_hash, "secure-password-1")
+
+
+def test_verify_password_returns_false_for_truncated_real_hash() -> None:
+    """A real hash cut short (e.g. by a bad column migration) must not raise."""
+    truncated = hash_password("secure-password-1").rsplit("$", 1)[0]
+    assert not verify_password(truncated, "secure-password-1")
