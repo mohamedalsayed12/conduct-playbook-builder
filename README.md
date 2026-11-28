@@ -1,10 +1,14 @@
 # Conduct Playbook Builder
 
-*Conduct makes SAP knowledge available at scale. This tool tries to do the same for deployment knowledge.*
+A multi-tenant **onboarding tracker API** (FastAPI, PostgreSQL, Redis) for teams that roll out enterprise software to hundreds of end users per customer. Strategists invite users, move them through onboarding stages, attach a playbook of next steps to each stage, and see who is stuck.
+
+It is a personal portfolio project, written as a concept for the deployment team at [Conduct](https://conduct.ai) (an AI platform for SAP). It is **not** affiliated with or used by Conduct.
 
 **[Live demo →](https://conduct-playbook-api.onrender.com/dashboard)** Click **View demo data** for an instant look. The free host sleeps when idle, so the first load can take up to a minute.
 
-[Conduct](https://conduct.ai) is an AI operating system for enterprise software, starting with SAP. This repository is **not** that product. It is a multi-tenant **deployment onboarding tracker** so Conduct’s deployment strategists can land and stick the product at enterprise accounts after a sale.
+## Tech stack
+
+Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · PostgreSQL 16 (psycopg 3) · Redis 7 · argon2 · PyJWT · pytest · ruff · mypy `--strict` · Docker Compose · GitHub Actions · Render (live demo)
 
 ## Why this exists
 
@@ -14,8 +18,9 @@ This tool captures that deployment knowledge as reusable **playbooks** and gives
 
 ## Features
 
-- **Tenants & invites** — create a customer account, invite end users, accept invites (argon2 passwords), advance stages one step at a time (`invited → activated → first_use → active`)
-- **Playbooks** — global default template copied per tenant; next steps for a user’s current stage
+- **Tenants & invites** — create a customer account, invite end users, accept invites (argon2 passwords)
+- **Stage machine** — `invited → activated → first_use → active`. Accepting an invite moves a user to `activated`; after that a strategist or customer admin advances them one step at a time
+- **Playbooks** — global default template copied per tenant, returned grouped by stage in lifecycle order; next steps for a user’s current stage
 - **Rollout summary** — users per stage, SAP role × stage counts, stuck count, average days per stage (SQL aggregates)
 - **Stuck users** — paginated list with days stuck and the next playbook step
 - **Redis cache** for summaries (`summary:v1:{tenant_id}`), invalidated **after** DB commit; Postgres fallback if Redis is down
@@ -24,6 +29,27 @@ This tool captures that deployment knowledge as reusable **playbooks** and gives
 - **Rollout dashboard** — browser UI at [`/dashboard`](http://localhost:8000/dashboard) (summary, funnel, stuck users)
 
 ![Rollout dashboard](docs/screenshots/dashboard.png)
+
+## API overview
+
+Interactive docs are served at `/docs`. All tenant routes need a bearer token; a tenant you cannot access returns 404.
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| `POST` | `/auth/token` | anyone | Email + password → JWT (optional `tenant_id` when one email exists in several tenants) |
+| `GET` | `/tenants` | strategist, customer admin | Tenants you can access |
+| `POST` | `/tenants` | strategist | Create a tenant, copy the default playbook, assign yourself |
+| `POST` | `/tenants/{tenant_id}/strategists/{strategist_id}` | strategist | Assign another strategist |
+| `POST` | `/tenants/{tenant_id}/invites` | strategist, customer admin | Invite an end user; the raw token is returned once |
+| `POST` | `/invites/accept` | invitee | Token + password → account in `activated` |
+| `GET` | `/tenants/{tenant_id}/users` | strategist, customer admin | Paginated users, filterable by stage |
+| `POST` | `/tenants/{tenant_id}/users/{user_id}/advance` | strategist, customer admin | Move a user one stage forward (409 otherwise) |
+| `GET` | `/tenants/{tenant_id}/users/{user_id}/next-steps` | strategist, customer admin | Playbook steps for the user’s current stage |
+| `GET` | `/tenants/{tenant_id}/playbook` | strategist, customer admin | Tenant playbook grouped by stage |
+| `GET` | `/tenants/{tenant_id}/summary` | strategist, customer admin | Rollout summary (cached in Redis) |
+| `GET` | `/tenants/{tenant_id}/stuck` | strategist, customer admin | Paginated stuck users with their next step |
+| `GET` | `/health`, `/health/live` | anyone | Postgres + Redis health / Postgres-only liveness |
+| `GET` | `/dashboard` | anyone | Static rollout dashboard (calls the API with your token, or shows demo data) |
 
 ## Architecture
 
@@ -161,10 +187,13 @@ Install host tooling once: `uv sync`.
 ## Testing
 
 ```bash
+make up      # tests need the postgres_test (port 5435) and redis containers
 make test
 # or
 make cov
 ```
+
+CI (`.github/workflows/ci.yml`) runs ruff, mypy and the full pytest suite against Postgres 16 and Redis 7 service containers on every push and pull request.
 
 Critical coverage (what the suite is guarding):
 
@@ -174,7 +203,9 @@ Critical coverage (what the suite is guarding):
 - **Log scrubbing** — invite + login flows never log emails, passwords, tokens, or JWTs
 - **Summary cache** — cache hit skips DB recompute; invite / accept / advance invalidate after commit; Redis down still serves from Postgres
 - **Stuck + averages** — stuck threshold and average days in stage use the injectable clock
-- **Seed** — expected shape (50 end users, including 10 named colleagues) and second run creates nothing
+- **Seed** — expected shape (100 rostered end users plus 5 named colleagues per tenant) and second run creates nothing
+- **Playbook order** — steps come back in lifecycle order, not alphabetical
+- **Login** — a malformed stored password hash returns the generic 401, not a 500
 
 ## Design decisions
 
@@ -189,4 +220,4 @@ Non-obvious choices (404 vs 403, post-commit cache invalidation, email uniquenes
 
 ## License / scope
 
-Internal-style tooling for Conduct deployment workflows. Seed and test data use **fictional** companies only (e.g. Example Manufacturing GmbH, Demo Logistics AG).
+Portfolio project; not affiliated with Conduct. Seed and test data use **fictional** companies only (e.g. Example Manufacturing GmbH, Demo Logistics AG).

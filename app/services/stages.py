@@ -13,6 +13,15 @@ STAGE_ORDER: tuple[UserStage, ...] = (
 _STAGE_INDEX = {stage: index for index, stage in enumerate(STAGE_ORDER)}
 
 
+def stage_index(stage: UserStage) -> int:
+    """Return the lifecycle position of a stage (use as a sort key).
+
+    Do not sort stages by their string value: that is alphabetical
+    (activated, active, first_use, invited), not lifecycle order.
+    """
+    return _STAGE_INDEX[stage]
+
+
 def next_stage(current: UserStage) -> UserStage:
     """Return the only legal next stage, or raise if the user cannot advance."""
     if current == UserStage.INVITED:

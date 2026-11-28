@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Playbook, PlaybookStep
 from app.models.enums import UserStage
+from app.seed_data import DEFAULT_PLAYBOOK_STEPS
 from tests.auth_helpers import bootstrap_strategist, create_tenant_as_strategist
 from tests.conftest import FrozenClock
 
@@ -42,7 +43,30 @@ def test_create_tenant_copies_default_playbook(
     assert playbook_response.status_code == 200
     grouped = playbook_response.json()["steps_by_stage"]
     assert "activated" in grouped
-    assert grouped["activated"][0]["title"] == "30-minute guided walkthrough"
+    assert grouped["activated"][0]["title"] == _default_step_title(UserStage.ACTIVATED)
+
+
+def _default_step_title(stage: UserStage) -> str:
+    return next(step.title for step in DEFAULT_PLAYBOOK_STEPS if step.stage == stage)
+
+
+def test_playbook_steps_are_grouped_in_lifecycle_order(
+    client: TestClient,
+    db_session: Session,
+    frozen_clock: FrozenClock,
+) -> None:
+    """Stages come back as activated -> first_use -> active, not alphabetically."""
+    headers, _ = bootstrap_strategist(client, db_session, frozen_clock)
+    tenant_id = create_tenant_as_strategist(client, headers)
+
+    response = client.get(f"/tenants/{tenant_id}/playbook", headers=headers)
+
+    assert response.status_code == 200
+    assert list(response.json()["steps_by_stage"]) == [
+        UserStage.ACTIVATED.value,
+        UserStage.FIRST_USE.value,
+        UserStage.ACTIVE.value,
+    ]
 
 
 def test_create_tenant_without_default_playbook_returns_503(

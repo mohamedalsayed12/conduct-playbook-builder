@@ -12,6 +12,7 @@ from app.errors import NotFoundError
 from app.models import Playbook, PlaybookStep, User
 from app.models.enums import UserStage
 from app.services.scoping import require_management_role, require_tenant_access
+from app.services.stages import stage_index
 
 
 def get_tenant_playbook_grouped(
@@ -37,7 +38,7 @@ def get_tenant_playbook_grouped(
     grouped: dict[UserStage, list[PlaybookStep]] = defaultdict(list)
     ordered_steps = sorted(
         playbook.steps,
-        key=lambda item: (item.stage.value, item.position),
+        key=lambda item: (stage_index(item.stage), item.position),
     )
     for step in ordered_steps:
         grouped[step.stage].append(step)

@@ -4,7 +4,12 @@ import pytest
 
 from app.errors import InvalidStageTransitionError
 from app.models.enums import UserStage
-from app.services.stages import STAGE_ORDER, assert_transition_allowed, next_stage
+from app.services.stages import (
+    STAGE_ORDER,
+    assert_transition_allowed,
+    next_stage,
+    stage_index,
+)
 
 
 @pytest.mark.parametrize(
@@ -45,3 +50,15 @@ def test_invalid_transitions_rejected(current: UserStage, target: UserStage) -> 
         return
     with pytest.raises(InvalidStageTransitionError):
         assert_transition_allowed(current, target)
+
+
+def test_stage_index_sorts_in_lifecycle_order_not_alphabetically() -> None:
+    shuffled = [
+        UserStage.ACTIVE,
+        UserStage.INVITED,
+        UserStage.FIRST_USE,
+        UserStage.ACTIVATED,
+    ]
+    assert sorted(shuffled, key=stage_index) == list(STAGE_ORDER)
+    # The old sort key (stage.value) puts "active" before "first_use".
+    assert sorted(shuffled, key=lambda stage: stage.value) != list(STAGE_ORDER)
