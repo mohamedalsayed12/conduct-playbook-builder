@@ -20,6 +20,7 @@ from app.schemas.summary import (
 )
 from app.schemas.users import PlaybookStepResponse
 from app.services.scoping import require_management_role, require_tenant_access
+from app.services.stages import stage_index
 from app.services.summary_cache import (
     invalidate_summary_cache,
     read_summary_cache,
@@ -239,7 +240,9 @@ def _first_steps_by_stage(
         return {}
 
     by_stage: dict[UserStage, PlaybookStepResponse] = {}
-    for step in sorted(playbook.steps, key=lambda item: (item.stage, item.position)):
+    for step in sorted(
+        playbook.steps, key=lambda item: (stage_index(item.stage), item.position)
+    ):
         if step.stage not in by_stage:
             by_stage[step.stage] = PlaybookStepResponse.model_validate(step)
     return by_stage

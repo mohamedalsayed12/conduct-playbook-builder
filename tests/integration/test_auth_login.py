@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -90,3 +91,39 @@ def test_login_without_tenant_id_rejects_duplicate_email_with_generic_error(
     assert wrong_password.status_code == 401
     assert ambiguous.json()["detail"] == wrong_password.json()["detail"]
     assert "tenant" not in ambiguous.json()["detail"].lower()
+
+
+@pytest.mark.parametrize(
+    "stored_hash",
+    ["not-an-argon2-hash", "", "$argon2id$v=19$m=65536,t=3,p=4$corrupted"],
+)
+def test_login_with_malformed_stored_hash_returns_generic_401(
+    client: TestClient,
+    db_session: Session,
+    frozen_clock: FrozenClock,
+    stored_hash: str,
+) -> None:
+    """A corrupted password_hash row must not turn login into a 500."""
+    headers, _ = bootstrap_strategist(client, db_session, frozen_clock)
+    tenant_id = create_tenant_as_strategist(client, headers)
+    admin = create_customer_admin(
+        db_session,
+        tenant_id=tenant_id,
+        email=_UNIQUE_EMAIL,
+        password=_PASSWORD,
+        now=frozen_clock(),
+    )
+    admin.password_hash = stored_hash
+    db_session.flush()
+
+    response = client.post(
+        "/auth/token",
+        json={"email": _UNIQUE_EMAIL, "password": _PASSWORD},
+    )
+    unknown_user = client.post(
+        "/auth/token",
+        json={"email": "nobody@example.com", "password": _PASSWORD},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == unknown_user.json()["detail"]

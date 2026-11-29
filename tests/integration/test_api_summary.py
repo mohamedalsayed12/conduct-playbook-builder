@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.cache import get_redis
 from app.models.enums import UserStage
+from app.seed_data import DEFAULT_PLAYBOOK_STEPS
 from app.services import summary as summary_service
 from app.services.summary_cache import summary_cache_key
 from tests.auth_helpers import (
@@ -225,7 +226,10 @@ def test_stuck_list_includes_next_playbook_step(
     item = stuck.json()["items"][0]
     assert item["user_id"] == user_id
     assert item["stage"] == UserStage.ACTIVATED.value
-    assert item["next_step"]["title"] == "30-minute guided walkthrough"
+    activated_step = next(
+        step for step in DEFAULT_PLAYBOOK_STEPS if step.stage == UserStage.ACTIVATED
+    )
+    assert item["next_step"]["title"] == activated_step.title
     assert item["days_stuck"] == pytest.approx(10.0)
 
 
